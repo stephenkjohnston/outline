@@ -10,10 +10,8 @@ When working with massive mainframe datasets, it is easy to lose track of availa
 
 ## 🌟 Key Features
 
-* **Multi-Language Support:** Automatically detects and parses:
-  * **REXX:** Internal routines and functions (`routine_name:`)
-  * **COBOL:** Division headers, Section names, and Paragraphs
-  * **JCL:** Jobsteps (`EXEC` statements and `PROC` calls)
+* **Multi-Language Support:** Automatically detects and parses: REXX, COBOL, and JCL.
+  
 * **Interactive Navigation:** Generates an ISPF selection list panel. Selecting an item jumps your cursor directly to that line in the source code.
 * **100% Native ISPF:** No external dependencies or GUI wrappers required—runs entirely within standard 3270 TSO/ISPF sessions.
 
