@@ -1,0 +1,5 @@
+To install:                                                        
+                                                                   
+1.) First, copy OUTLINE into your SYSEXEC or SYSPROC library.      
+2.) Next, copy the #HOUTLN and PNLOUTLN into your ISPPLIB library. 
+3.) Finally, use the ISPF Edit command OUTLINE or %OUTLINE.        

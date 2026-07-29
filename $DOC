@@ -1,0 +1,34 @@
+Package: OUTLINE                                                     
+                                                                     
+Function: An ISPF Edit Macro that allows you view all functions      
+          within a member and quickly navigate to them.              
+                                                                     
+          Current languages supported include:                       
+             REXX                                                    
+             COBOL                                                   
+             JCL                                                     
+                                                                     
+          NOTE: These languages are dynamically determined by        
+                looking for data within the member.                  
+                                                                     
+Components:                                                          
+           OUTLINE - The REXX ISPF Edit Macro                        
+                     (Copy this into your SYSEXEC or SYSPROC library)
+                                                                     
+           PNLOUTLN - The ISPF panel                                 
+                      (Copy into your ISPPLIB)                      
+                                                                    
+           #HOUTLN  - The Help Panel                                
+                      (Copy into your ISPPLIB)                      
+                                                                    
+           COBDEMO  - COBOL Demo File to test function detection    
+           CPPDEMO  - C++ demo file to test unsupport langauge      
+           JCLDEMO  - JCL Demo File to test function detection      
+           REXXDEMO - REXX Demo File to test function detection     
+                                                                    
+Warrenty: None. Use at your own risk.                               
+          Before using this in any production environment be sure to
+          verify that it works in your environment.                 
+                                                                    
+Author: Stephen Johnston                                            
+E-Mail: stephenjohnston@protonmail.com     

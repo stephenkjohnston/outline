@@ -1,0 +1,289 @@
+/* -------------------- REXX ------------------------- * 
+ * Name: OUTLINE               Version 1.0    05/19/26 * 
+ *                                                     * 
+ * Purpose: Shows a symbol tree of the currently       * 
+ *          active member in a popup panel. Users can  * 
+ *          select any symbol and jump directly to     * 
+ *          that location.                             * 
+ *                                                     * 
+ * Author: Stephen Johnston                            * 
+ *  Email: stephenjohnston@protonmail.com              * 
+ *  URL  : https://stephen.codes                       * 
+ *                                                     * 
+ * ******************* CHANGE LOG ******************** * 
+ * Date       Name   Description                       * 
+ * ---------- ------ --------------------------------- * 
+ * 06/28/2026 STEVEJ Add basic JCL/COBOL support.      *
+ *                   Remove variable detection for now *
+ * 06/24/2026 STEVEJ Make parser more modular.         *
+ * 05/09/2026 STEVEJ Initial version.                  * 
+ * --------------------------------------------------- */
+
+ADDRESS ISREDIT                                       
+"MACRO"                                               
+"(LINE1) = LINE 1"                                    
+"(LINES) = LINENUM .ZLAST"                            
+                                                      
+/* Initialize variables */                            
+valid_langs = 'JCL REXX COBOL'                        
+data.       = ''                                      
+data.0      = 0                                       
+                                                      
+ADDRESS ISPEXEC                                       
+                                                      
+CALL detect_language                          
+                                              
+IF WORDPOS(lang, valid_langs) = 0 THEN        
+DO                                            
+   zedsmsg = 'UNKNOWN Language.'               
+   zedlmsg = 'Valid languages are: 'valid_langs
+   zerralm = 'YES'                             
+   "SETMSG MSG(ISRZ001)"                       
+   EXIT 12                                                                 
+END                                           
+
+/* Initialize temporary table */  
+tblnme = "OUTL"RANDOM(1000,9999)              
+"TBCREATE" tblnme "NAMES(ONAME) NOWRITE"                               
+                                              
+CALL process_lines                            
+                                              
+IF data.0 > 0 THEN       
+DO                       
+   ADDRESS ISPEXEC       
+   DO i = 1 TO data.0    
+      SEL   = ''         
+      ONAME = data.i.name
+      "TBADD" tblnme     
+   END                   
+END                                                      
+                                     
+ADDRESS ISPEXEC                      
+"ADDPOP ROW(3) COLUMN(5)"            
+"TBTOP" tblnme                       
+                                     
+DO FOREVER           
+   "TBDISPL" tblnme "PANEL(PNLOUTLN)"                  
+   disprc = RC                                         
+                                                       
+   IF disprc > 4 THEN LEAVE                            
+                                                       
+   IF ZTDSELS > 1 THEN                                 
+   DO                                                  
+      ADDRESS ISPEXEC                                   
+      zedsmsg = 'Multi Select'                          
+      zedlmsg = 'Please only select one item at a time.'
+      zerralm = 'YES'                                   
+      "SETMSG MSG(ISRZ001)"    
+      SSEL    = ''                                                   
+      "TBTOP" tblnme                                   
+   END                                                 
+   ELSE                                                
+   DO                                                  
+      IF SSEL = "S" | ZCPOS = "ONAME" THEN    
+      DO                                      
+         "TBTOP" tblnme                       
+         "TBSKIP" tblnme "NUMBER("picked")"   
+
+         IF oname \= "" THEN                            
+         DO                                             
+            SELECT                                      
+               WHEN lang = "REXX" THEN                  
+               DO                                       
+                  "FIND '"STRIP(oname)":' FIRST"        
+                  fndrc = RC                            
+               END                                      
+               WHEN lang = "COBOL" THEN                 
+               DO                                       
+                  "FIND '"STRIP(oname)".' FIRST CHARS 8"
+                  fndrc = RC        
+               END                                   
+               WHEN lang = "JCL" THEN                
+               DO                                    
+                 "FIND '//"STRIP(oname)"' FIRST"     
+                 fndrc = RC                          
+               END                                   
+               OTHERWISE NOP                         
+            END                                                                                                                                                                
+
+            IF fndrc \= 0 THEN                                    
+            DO                                                    
+               ADDRESS ISPEXEC                                    
+               zedsmsg = 'Not Found.'                             
+               zedlmsg = "Routine '"STRIP(oname)"' could not be" ,
+                         "located in the source."                 
+               zerralrm = 'YES'                                   
+               "SETMSG MSG(ISRZ001)"                              
+            END   
+         END  
+
+         SSEL = ''
+         LEAVE                                                  
+      END
+   END 
+
+   ADDRESS ISPEXEC                   
+   "TBDISPL "tblnme" PANEL(PNLOUTLN)"
+   DISPRC = RC                                                                  
+   
+END                                   
+                                      
+ADDRESS ISPEXEC                       
+"REMPOP"                              
+"TBEND" tblnme                        
+                                      
+EXIT                          
+
+/* ----------------------------------------------------------- * 
+ * Name   : detect_language                                    * 
+ *                                                             * 
+ * Purpose: Determine the language being used in the current   * 
+ *          member.                                            * 
+ *                                                             * 
+ * Returns:                                                    * 
+ *    lang - UNKNOWN (Default)                                 * 
+ *           COBOL                                             * 
+ *           REXX                                              * 
+ *           JCL                                               * 
+ * ----------------------------------------------------------- */
+detect_language:                                                 
+                                                                  
+   lang = 'UNKNOWN'                                               
+                                                         
+   ADDRESS ISREDIT "(line1) = LINE 1"                     
+                                                            
+   SELECT                                                 
+      WHEN LEFT(line1, 2) = '//' THEN                     
+         lang = 'JCL'                                      
+      WHEN WORDPOS('REXX', line1) > 0 THEN                
+         lang = 'REXX'                                     
+      WHEN POS('IDENTIFICATION DIVISION', line1) > 0 THEN 
+         lang = 'COBOL'                                    
+      OTHERWISE NOP                                       
+   END                                                    
+                                                            
+   RETURN lang                                            
+                                                                                                                              
+                                                                 
+/* ----------------------------------------------------------- * 
+ * Name   : process_lines                                      * 
+ *                                                             * 
+ * Purpose: Scans each line of the member and calls the        * 
+ *          appropriate parser.                                * 
+ *                                                             * 
+ * Calls  : parse_rexx, parse_cobol, parse_jcl                 * 
+ * ----------------------------------------------------------- */
+process_lines:                             
+                                           
+   /* Initialize variables */              
+   in_procedure_division = 0               
+                                           
+   ADDRESS ISREDIT                         
+                                           
+   DO i = 1 TO lines                       
+                                           
+      "(LINE) = LINE" i                    
+      line = STRIP(line)                   
+                                           
+      SELECT                               
+         WHEN lang = "REXX" THEN           
+            CALL parse_rexx line           
+         
+         WHEN lang = "COBOL" THEN          
+         DO                                
+                                                          
+           IF in_procedure_division = 0 THEN              
+           DO                                             
+              line = TRANSLATE(line)                      
+              IF POS('PROCEDURE DIVISION', line) \= 0 THEN
+                 in_procedure_division = 1                
+              ELSE                                        
+                 ITERATE                                  
+           END                                            
+                                                          
+           IF in_procedure_division = 1 THEN              
+              CALL parse_cobol line                       
+                                                          
+         END                                                        
+         WHEN lang = "JCL" THEN                  
+            IF WORDPOS('EXEC', line) > 0 THEN    
+               CALL parse_jcl line               
+         OTHERWISE NOP    
+      END
+                                              
+   END                                                   
+                                       
+   RETURN                              
+
+                                                                 
+/* ----------------------------------------------------------- * 
+ * Name   : parse_rexx                                         * 
+ *                                                             * 
+ * Purpose: Reads the current line and determines if there is  * 
+ *          a routine or variable definition.                  * 
+ *                                                             * 
+ * Called By: process_lines                                    * 
+ * ----------------------------------------------------------- */
+parse_rexx:                                                 
+                                                            
+   PARSE ARG curr_line                                      
+                                                            
+   /* Skip comments and blank lines */                      
+   IF LEFT(curr_line, 2) = "/*" | curr_line = "" THEN RETURN
+                                                            
+   /* Detect routines */                                    
+   IF RIGHT(curr_line, 1) = ":" THEN                        
+   DO                                                       
+      data.0 = data.0 + 1                                   
+      num = data.0                                          
+      data.num.name = STRIP(TRANSLATE(curr_line, " ", ":")) 
+   END                                                      
+                                                            
+   RETURN                                                                                                                         
+
+
+/* ----------------------------------------------------------- * 
+ * Name   : parse_cobol                                        * 
+ *                                                             * 
+ * Purpose: Reads the current line and determines if there is  * 
+ *          a routine or variable definition.                  * 
+ *                                                             * 
+ * Called By: process_lines                                    * 
+ * ----------------------------------------------------------- */
+parse_cobol:                                               
+                                                           
+  PARSE ARG curr_line                                      
+                                                           
+  first_word = WORD(curr_line, 1)                          
+  IF RIGHT(first_word, 1) = "." THEN                       
+  DO                                                       
+     data.0 = data.0 + 1                                   
+     num = data.0                                          
+     data.num.name = STRIP(TRANSLATE(first_word, " ", "."))
+  END                                                      
+                                                           
+  RETURN                                                                                                       
+
+/* ----------------------------------------------------------- * 
+ * Name   : parse_jcl                                          * 
+ *                                                             * 
+ * Purpose: Reads the current line and determines if there is  * 
+ *          a routine or variable definition.                  * 
+ *                                                             * 
+ * Called By: process_lines                                    * 
+ * ----------------------------------------------------------- */
+parse_jcl:                                  
+                                            
+  PARSE ARG curr_line                       
+                                            
+  IF LEFT(curr_line, 3) = "//*" THEN RETURN 
+                                            
+  step_word = WORD(curr_line, 1)            
+  step_word = TRANSLATE(curr_line, "", "//")
+  step_word = STRIP(WORD(step_word, 1))     
+                                            
+  data.0 = data.0 + 1                       
+  num = data.0                              
+  data.num.name = step_word                 
+                                            
+  RETURN                                                                                                                                                 
